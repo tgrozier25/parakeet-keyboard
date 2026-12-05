@@ -1,0 +1,78 @@
+# XcodeGen spec. Generate the Xcode project with:
+#   brew install xcodegen && xcodegen generate
+#
+# To build under your own Apple ID, change BUNDLE_ID_PREFIX below to something
+# you own (e.g. com.yourname) and set DEVELOPMENT_TEAM, or pick the team in
+# Xcode's Signing & Capabilities tab. Both bundle IDs and the App Group are
+# derived from the prefix.
+name: ParakeetKeyboard
+options:
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    BUNDLE_ID_PREFIX: com.example
+    APP_GROUP_ID: group.$(BUNDLE_ID_PREFIX).parakeetkeyboard
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.10"
+    TARGETED_DEVICE_FAMILY: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+packages:
+  FluidAudio:
+    url: https://github.com/FluidInference/FluidAudio
+    exactVersion: 0.18.4
+targets:
+  ParakeetKeyboard:
+    type: application
+    platform: iOS
+    sources: [App, Shared]
+    dependencies:
+      - package: FluidAudio
+      - target: ParakeetKeyboardExtension
+        embed: true
+    entitlements:
+      path: App/App.entitlements
+      properties:
+        com.apple.security.application-groups: [$(APP_GROUP_ID)]
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Parakeet Keyboard
+        AppGroupID: $(APP_GROUP_ID)
+        UILaunchScreen: {}
+        NSMicrophoneUsageDescription: >-
+          The Parakeet keyboard records only while you dictate and transcribes
+          on this iPhone.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX).parakeetkeyboard
+  ParakeetKeyboardExtension:
+    type: app-extension
+    platform: iOS
+    sources: [Keyboard, Shared]
+    dependencies:
+      - package: FluidAudio
+    entitlements:
+      path: Keyboard/Keyboard.entitlements
+      properties:
+        com.apple.security.application-groups: [$(APP_GROUP_ID)]
+    info:
+      path: Keyboard/Info.plist
+      properties:
+        CFBundleDisplayName: Parakeet
+        AppGroupID: $(APP_GROUP_ID)
+        NSMicrophoneUsageDescription: >-
+          The Parakeet keyboard records only while you dictate and transcribes
+          on this iPhone.
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
+          NSExtensionAttributes:
+            IsASCIICapable: false
+            PrefersRightToLeft: false
+            PrimaryLanguage: en-US
+            RequestsOpenAccess: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX).parakeetkeyboard.keyboard
