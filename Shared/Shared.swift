@@ -1,5 +1,5 @@
 // Shared by the app and the keyboard extension: the App Group, where the
-// models live, logging, and memory measurement.
+// models and the word list live, logging, and memory measurement.
 
 import FluidAudio
 import Foundation
@@ -39,6 +39,42 @@ enum Models {
         guard let folder else { return false }
         return AsrModels.modelsExist(at: folder, version: version)
     }
+
+    /// Parakeet CTC 110M, used only as a word spotter for the custom
+    /// vocabulary (see Keyboard/KeyboardVocab.swift). About 100 MB.
+    static var spotterFolder: URL? {
+        AppGroup.container?
+            .appendingPathComponent("Library/Application Support/Models", isDirectory: true)
+            .appendingPathComponent(CtcModels.defaultCacheDirectory(for: .ctc110m).lastPathComponent,
+                                    isDirectory: true)
+    }
+
+    static var isSpotterStaged: Bool {
+        guard let spotterFolder else { return false }
+        return CtcModels.modelsExist(at: spotterFolder)
+    }
+}
+
+/// The custom word list, edited in the app and read by the keyboard.
+enum Vocab {
+    static var file: URL? {
+        AppGroup.container?.appendingPathComponent("Library/Application Support/vocab.txt")
+    }
+
+    /// Written the first time the app opens. Lines starting with # are
+    /// ignored, so an empty list (only comments) turns the feature off.
+    static let starter = """
+    # Words and phrases Parakeet tends to get wrong: names, jargon, commands.
+    # One per line. After a colon, list ways it mishears them:
+    #   Kubernetes: cooper netties, cuban eddies
+    # Pick distinctive terms. A short word that sounds like an everyday word
+    # (e.g. "Rex" vs "wrecks") can be swapped in where you didn't mean it.
+    # Lines starting with # are ignored; delete everything to turn this off.
+    Parakeet
+    FluidAudio
+    Kubernetes
+    tmux
+    """
 }
 
 /// Logs go to the unified log. Watch them in Console.app (filter on the

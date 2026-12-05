@@ -19,9 +19,12 @@ settings:
     TARGETED_DEVICE_FAMILY: "1"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 packages:
+  # FluidAudio 0.18.4 plus a fix for CTC alignment scoring that the custom
+  # vocabulary relies on (unreachable alignments came out as finite scores).
+  # Upstream PR pending; switch back to FluidInference/FluidAudio once it ships.
   FluidAudio:
-    url: https://github.com/FluidInference/FluidAudio
-    exactVersion: 0.18.4
+    url: https://github.com/tgrozier25/FluidAudio
+    revision: 75450bb44e40a651ba5af8e597ffa463512f80a1
 targets:
   ParakeetKeyboard:
     type: application

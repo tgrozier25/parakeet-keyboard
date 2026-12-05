@@ -7,6 +7,8 @@
 // containing app's microphone permission, and the page posts PCM back to
 // Swift. Technique from Hex (https://github.com/anomalyco/hex/pull/1999).
 //
+// Custom vocabulary (optional): see KeyboardVocab.swift.
+//
 // Transcription: FluidAudio's Parakeet TDT v2, loaded from the App Group
 // where the app downloaded it, on the Neural Engine (CPU if that load fails).
 // Compiled CoreML weights are clean, file-backed memory, so they don't count
@@ -89,6 +91,7 @@ final class KeyboardASR {
     private(set) var lastResult: (words: Int, audioSeconds: Double, ms: Double)?
 
     private var manager: AsrManager?
+    private let vocab = KeyboardVocab()
     private var loadTask: Task<Void, Error>?
     private var capture: WebMicCapture?
     private weak var host: UIView?
@@ -121,7 +124,11 @@ final class KeyboardASR {
         // A view controller rebuilt in the same process has a new host view;
         // a web view left in the old one hangs in getUserMedia. Rebuild it.
         if capture?.isHosted(in: host) != true { rebuildCapture(in: host) }
-        guard manager == nil, loadTask == nil else { return }
+        guard manager == nil, loadTask == nil else {
+            // The word list may have been edited in the app since last time.
+            Task { await vocab.prepare(log: { [weak self] in self?.status($0) }) }
+            return
+        }
         let t0 = Date()
         preloadStartedAt = t0
         status("Loading model…")
@@ -134,6 +141,8 @@ final class KeyboardASR {
             }
             preloadStartedAt = nil
             onPhase?(phase)
+            // After "Ready": dictation works while the word spotter loads.
+            await vocab.prepare(log: { [weak self] in self?.status($0) })
         }
     }
 
@@ -386,7 +395,14 @@ final class KeyboardASR {
                 // Parakeet wants 16 kHz; WebKit records at the device rate.
                 let samples16k = try AudioConverter().resampleBuffer(buffer)
                 var state = TdtDecoderState.make(decoderLayers: await manager.decoderLayerCount)
-                let text = try await manager.transcribe(samples16k, decoderState: &state).text
+                let result = try await manager.transcribe(samples16k, decoderState: &state)
+                var text = result.text
+                do {
+                    text = try await vocab.rescore(result, samples16k: samples16k)
+                    if text != result.text { log.info("Vocabulary changed \(result.text, privacy: .private) -> \(text, privacy: .private)") }
+                } catch {
+                    log.error("Vocabulary rescore failed: \(error, privacy: .public)")
+                }
                 let ms = Date().timeIntervalSince(t0) * 1000
                 if !text.isEmpty { lastResult = (text.split(whereSeparator: \.isWhitespace).count, seconds, ms) }
                 status(String(format: "Transcribed %.1f s of audio in %.0f ms", seconds, ms))

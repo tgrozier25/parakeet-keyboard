@@ -4,7 +4,8 @@ An iOS keyboard that records and transcribes **inside the keyboard extension**.
 There's no jump to a companion app to record, and the containing app doesn't
 need to be running. Speech is transcribed on-device by NVIDIA's Parakeet TDT
 v2 (English) through [FluidAudio](https://github.com/FluidInference/FluidAudio),
-on the Neural Engine.
+on the Neural Engine. A custom word list fixes the names and jargon it gets
+wrong.
 
 Extracted from a personal dictation keyboard that has run daily on an iPhone 16
 (iOS 27, most recently 27.2.1).
@@ -64,7 +65,7 @@ details make it reliable:
 
 Keyboard extensions have a memory limit of about **177 MB** on iOS 27
 (measured as `phys_footprint` + `os_proc_available_memory`). Parakeet v2's
-CoreML files are about 450 MB, but they still fit:
+CoreML files are about 443 MB, but they still fit:
 
 - **Compiled CoreML weights don't count against the limit.** They're clean,
   file-backed pages. With v2 loaded, the keyboard's footprint is about
@@ -78,27 +79,60 @@ The app downloads the model into a shared App Group container; the keyboard
 loads it from there. That's why the keyboard needs **Full Access**: without it,
 an extension can't read the App Group.
 
+### Custom vocabulary
+
+Parakeet has no prompt to bias it toward your words, so names and jargon
+("Kubernetes", "tmux", your project names) come out as near-misses. The app
+has a word list (`word` or `word: mishearing, other mishearing`, one per
+line), and the keyboard rescores each transcript against it:
+
+1. Parakeet TDT v2 transcribes as usual.
+2. A second, small model, Parakeet CTC 110M (about 100 MB), scores how well
+   each listed word fits the same audio.
+3. FluidAudio's `VocabularyRescorer` swaps a listed word into the transcript
+   only where it fits the audio better than what Parakeet wrote.
+
+It's done after transcription, so dictation is never slower to start, and
+the spotter loads in the background after the keyboard is ready. Pick
+distinctive terms: a short word that sounds like an everyday word gets
+swapped in where you didn't mean it. Code: `Keyboard/KeyboardVocab.swift`.
+
+FluidAudio's CTC alignment has a bug this depends on: an impossible alignment
+came out as a finite score, so a candidate could win a comparison it should
+have abstained from. `project.yml` points at a fork of FluidAudio 0.18.4 with
+the fix ([upstream PR](https://github.com/FluidInference/FluidAudio/pull/1228));
+switch back to FluidInference/FluidAudio once it's released.
+
 ## Which model
 
-On 11 of my own dictation clips (270 s of audio, 731 words), ignoring case
-and punctuation:
+Word error rate on 11 of my own dictation clips (270 s of audio, 731 words),
+ignoring case and punctuation:
 
-| Model | Word error rate | Speed (M4 Mac) |
-|---|---|---|
-| **Parakeet TDT v2** | **2.60%** | 266× real time |
-| Parakeet TDT v3 | 3.83% | 187× |
-| Parakeet TDT-CTC 110M | 4.38% | 482× |
-| Apple `SpeechTranscriber` | 6.02% | 73× |
+| Model | Word error rate |
+|---|---|
+| **Parakeet TDT v2** | **2.60%** |
+| Parakeet TDT v3 | 3.83% |
+| Parakeet TDT-CTC 110M | 4.38% |
+| Apple `SpeechTranscriber` | 6.02% |
 
-v2 is the most accurate for English, and once compiled it loads in under a
-second in the keyboard, so the smaller 110M model doesn't buy anything here.
-If you need other languages, set `Models.version` in `Shared/Shared.swift` to
-`.v3`.
+These ran on a Mac with the same CoreML models the keyboard loads, because
+re-running a bake-off inside a keyboard is impractical. The phone's output
+matches: for 136 keyboard recordings re-transcribed on the Mac with v2, 0.8%
+of words differed, and that includes the vocabulary rescoring the keyboard
+applies.
+
+v2 is the most accurate for English, and in the keyboard it's fast enough
+that the smaller 110M model doesn't buy anything: on an iPhone 16, across
+152 recordings (44 minutes of audio), transcription ran at about 29× real
+time, a median of 340 ms for a 7.7 s recording, rescoring included. It loads
+in about a second once compiled. If you need other languages, set
+`Models.version` in `Shared/Shared.swift` to `.v3` (not measured on the
+phone).
 
 ## Numbers
 
 Measured on an iPhone 16 (iOS 27) with the keyboard this code was extracted
-from, which also loaded a small vocabulary model:
+from, with the same word spotter loaded:
 
 | | |
 |---|---|
@@ -118,7 +152,8 @@ You need Xcode, an iPhone, and [XcodeGen](https://github.com/yonaskolb/XcodeGen)
    the App Group are derived from the prefix.
 2. `xcodegen generate`, open `ParakeetKeyboard.xcodeproj`, and run on your
    iPhone.
-3. Open the app once. It asks for the microphone and downloads the model.
+3. Open the app once. It asks for the microphone and downloads the models
+   (about 550 MB). Edit the word list under **Custom vocabulary**.
 4. Settings › General › Keyboard › Keyboards › Add New Keyboard › **Parakeet**,
    then turn on **Allow Full Access** for it.
 5. In any text field, switch to Parakeet with the globe key, tap **Dictate**,
@@ -149,7 +184,9 @@ This code is MIT licensed (see `LICENSE`).
 
 - Recording technique: [Hex](https://github.com/anomalyco/hex) (MIT).
 - [FluidAudio](https://github.com/FluidInference/FluidAudio) (Apache 2.0)
-  runs Parakeet on CoreML.
+  runs Parakeet on CoreML and does the vocabulary rescoring.
+- [Parakeet CTC 110M](https://huggingface.co/FluidInference/parakeet-ctc-110m-coreml),
+  the word spotter, from FluidInference.
 - [Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) by
   NVIDIA, converted to CoreML by
   [FluidInference](https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml),
