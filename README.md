@@ -113,10 +113,17 @@ ignoring case and punctuation:
 | **Parakeet TDT v2** | **2.60%** |
 | Parakeet TDT v3 | 3.83% |
 | Parakeet TDT-CTC 110M | 4.38% |
-| Apple `SpeechTranscriber` | 6.02% |
+| Apple `SpeechTranscriber` (iOS 26+) | 6.02% |
+| Apple `SFSpeechRecognizer`, on-device | 11.63% |
 
-These ran on a Mac with the same CoreML models the keyboard loads, because
-re-running a bake-off inside a keyboard is impractical. The phone's output
+The Apple engines do well on casual speech; most of their gap is technical
+terms, and some of it is formatting ("10 ms" for "10 milliseconds" counts as
+an error). `SFSpeechRecognizer` transcribes live as you speak, which none of
+the others here do.
+
+All of these ran on a Mac, the Parakeet rows with the same CoreML models the
+keyboard loads, because re-running a bake-off inside a keyboard is
+impractical. The phone's output
 matches: for 136 keyboard recordings re-transcribed on the Mac with v2, 0.8%
 of words differed, and that includes the vocabulary rescoring the keyboard
 applies.
